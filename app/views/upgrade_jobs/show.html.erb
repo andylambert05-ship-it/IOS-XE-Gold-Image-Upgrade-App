@@ -1,0 +1,177 @@
+<%# app/views/upgrade_jobs/show.html.erb %>
+<% content_for :title, @job.name %>
+
+<div class="space-y-6 max-w-5xl">
+
+  <%# Breadcrumb %>
+  <div class="text-sm text-gray-500">
+    <%= link_to "Upgrade Jobs", upgrade_jobs_path, class: "hover:underline" %> /
+    <span class="text-gray-800 font-medium"><%= @job.name %></span>
+  </div>
+
+  <%# Job Header %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <div class="flex items-start justify-between">
+      <div>
+        <div class="flex items-center gap-3">
+          <h1 class="text-xl font-bold text-gray-900"><%= @job.name %></h1>
+          <%= job_status_badge(@job.status) %>
+        </div>
+        <p class="text-sm text-gray-500 mt-1">
+          Target: <strong class="font-mono text-gray-700"><%= @job.target_version %></strong>
+          &bull; Method: <%= @job.upgrade_method.capitalize %>
+          &bull; <%= @job.total_devices %> device<%= @job.total_devices == 1 ? "" : "s" %>
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <% if @job.status == "pending" %>
+          <%= button_to "▶ Start", start_upgrade_job_path(@job), method: :post,
+                class: "text-sm bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition" %>
+        <% end %>
+        <% if @job.cancellable? %>
+          <%= button_to "✕ Cancel", cancel_upgrade_job_path(@job), method: :post,
+                data: { confirm: "Cancel this upgrade job?" },
+                class: "text-sm bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2 rounded-lg transition" %>
+        <% end %>
+      </div>
+    </div>
+
+    <%# Progress Bar %>
+    <% if @job.status.in?(%w[running completed failed]) %>
+      <div class="mt-5">
+        <div class="flex justify-between text-xs text-gray-500 mb-1">
+          <span><%= @job.summary %></span>
+          <span><%= @job.progress_pct %>%</span>
+        </div>
+        <div class="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
+          <div class="h-3 rounded-full bg-blue-500 transition-all duration-500"
+               style="width: <%= @job.progress_pct %>%"
+               id="job-progress-bar"></div>
+        </div>
+        <% if @job.started_at %>
+          <div class="text-xs text-gray-400 mt-1">
+            Started <%= time_ago_in_words(@job.started_at) %> ago
+            <% if @job.duration %>&bull; Duration: <%= @job.duration %><% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%# Config summary %>
+    <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+      <div class="bg-gray-50 rounded-lg p-3">
+        <div class="text-gray-400 mb-0.5">Image Source</div>
+        <div class="font-mono truncate" title="<%= @job.image_source %>"><%= File.basename(@job.image_source) %></div>
+      </div>
+      <div class="bg-gray-50 rounded-lg p-3">
+        <div class="text-gray-400 mb-0.5">Verify After</div>
+        <div><%= @job.verify_after? ? "✓ Yes" : "No" %></div>
+      </div>
+      <div class="bg-gray-50 rounded-lg p-3">
+        <div class="text-gray-400 mb-0.5">Auto Reload</div>
+        <div><%= @job.reload_device? ? "✓ Yes" : "No" %></div>
+      </div>
+      <div class="bg-gray-50 rounded-lg p-3">
+        <div class="text-gray-400 mb-0.5">Completed / Total</div>
+        <div><%= @job.completed_devices %> / <%= @job.total_devices %>
+          <% if @job.failed_devices > 0 %>
+            <span class="text-red-500">(<%= @job.failed_devices %> failed)</span>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%# Per-Device Status %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-100">
+      <h2 class="font-semibold text-gray-800">Device Progress</h2>
+    </div>
+    <table class="w-full text-sm" id="device-progress-table">
+      <thead class="bg-gray-50 text-xs text-gray-500">
+        <tr class="text-left">
+          <th class="px-4 py-3 font-medium">Device</th>
+          <th class="px-4 py-3 font-medium">Status</th>
+          <th class="px-4 py-3 font-medium">Pre Version</th>
+          <th class="px-4 py-3 font-medium">Post Version</th>
+          <th class="px-4 py-3 font-medium">Duration</th>
+          <th class="px-4 py-3 font-medium">Log</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        <% @job_devices.each do |ujd| %>
+          <tr class="hover:bg-gray-50 <%= ujd.status == 'failed' ? 'bg-red-50' : '' %>"
+              id="ujd_<%= ujd.id %>">
+            <td class="px-4 py-3">
+              <%= link_to ujd.device.name, ujd.device, class: "font-medium text-blue-600 hover:underline" %>
+              <div class="text-xs text-gray-400 font-mono"><%= ujd.device.hostname %></div>
+            </td>
+            <td class="px-4 py-3">
+              <span class="badge <%= upgrade_status_badge_class(ujd.status) %>">
+                <%= ujd.status.humanize %>
+              </span>
+              <% if ujd.failure_reason.present? %>
+                <div class="text-xs text-red-500 mt-1 max-w-xs truncate" title="<%= ujd.failure_reason %>">
+                  <%= truncate(ujd.failure_reason, length: 60) %>
+                </div>
+              <% end %>
+            </td>
+            <td class="px-4 py-3 font-mono text-xs text-gray-600"><%= ujd.pre_version || "—" %></td>
+            <td class="px-4 py-3 font-mono text-xs <%= ujd.post_version == @job.target_version ? 'text-green-600' : 'text-gray-600' %>">
+              <%= ujd.post_version || "—" %>
+            </td>
+            <td class="px-4 py-3 text-xs text-gray-500">
+              <%= ujd.duration ? "#{ujd.duration} min" : "—" %>
+            </td>
+            <td class="px-4 py-3">
+              <% if ujd.log.present? %>
+                <button onclick="toggleLog('<%= ujd.id %>')"
+                        class="text-xs text-blue-600 hover:underline">View Log</button>
+              <% end %>
+            </td>
+          </tr>
+          <%# Expandable Log Row %>
+          <% if ujd.log.present? %>
+            <tr id="log_<%= ujd.id %>" class="hidden">
+              <td colspan="6" class="px-4 pb-3">
+                <pre class="bg-gray-900 text-green-400 text-xs rounded-lg p-3 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed max-h-64 overflow-y-auto"><%= ujd.log %></pre>
+              </td>
+            </tr>
+          <% end %>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% content_for :scripts do %>
+<script>
+function toggleLog(id) {
+  const row = document.getElementById('log_' + id);
+  row.classList.toggle('hidden');
+}
+
+// Auto-refresh while job is running
+<% if @job.status.in?(%w[running pending]) %>
+const refreshTimer = setInterval(() => {
+  fetch(window.location.href, { headers: { 'Accept': 'text/html' } })
+    .then(r => r.text())
+    .then(html => {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      // Update progress bar
+      const newBar = doc.getElementById('job-progress-bar');
+      if (newBar) {
+        document.getElementById('job-progress-bar')?.setAttribute('style', newBar.getAttribute('style'));
+      }
+      // Update device rows
+      doc.querySelectorAll('[id^="ujd_"]').forEach(newRow => {
+        const existingRow = document.getElementById(newRow.id);
+        if (existingRow) existingRow.innerHTML = newRow.innerHTML;
+      });
+    })
+    .catch(() => {});
+}, 8000);  // Poll every 8 seconds
+<% end %>
+</script>
+<% end %>

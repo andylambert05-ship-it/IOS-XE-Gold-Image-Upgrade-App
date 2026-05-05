@@ -1,0 +1,116 @@
+<%# app/views/devices/_form.html.erb %>
+<%= form_with model: device, class: "space-y-6" do |f| %>
+  <% if device.errors.any? %>
+    <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+      <h3 class="text-sm font-medium text-red-800 mb-2">
+        <%= pluralize(device.errors.count, "error") %> prevented saving:
+      </h3>
+      <ul class="text-sm text-red-700 list-disc list-inside space-y-1">
+        <% device.errors.full_messages.each do |msg| %>
+          <li><%= msg %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%# Identity %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <h2 class="font-semibold text-gray-800 mb-4">Device Identity</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <%= f.label :name, "Display Name", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.text_field :name, placeholder: "BLDG1-CORE-SW01",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+      <div>
+        <%= f.label :hostname, "Hostname / IP", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.text_field :hostname, placeholder: "192.168.1.1 or switch.example.com",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+      <div>
+        <%= f.label :platform, "Platform", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.select :platform,
+              ["C9200", "C9200L", "C9300", "C9300L", "C9300X", "C9400", "C9500", "C9500H",
+               "C9600", "C9800", "ISR4321", "ISR4331", "ISR4351", "ISR4431", "ISR4451",
+               "ASR1001X", "ASR1002X", "ASR1006X", "CSR1000V", "C8000V",
+               "C8200", "C8300", "C8500"].map { |p| [p, p] },
+              { prompt: "— Select Platform —", selected: device.platform },
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+        <p class="text-xs text-gray-400 mt-1">Used to match Cisco Gold Star recommendation</p>
+      </div>
+      <div>
+        <%= f.label :device_type, "Device Type", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.select :device_type,
+              [["Switch", "switch"], ["Router", "router"], ["Wireless LAN Controller", "wlc"]],
+              { selected: device.device_type },
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+      <div>
+        <%= f.label :site, "Site / Location", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.text_field :site, placeholder: "Station 1 / HQ / Branch-A",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+      <div>
+        <%= f.label :port, "SSH Port", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.number_field :port, min: 1, max: 65535,
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+    </div>
+    <div class="mt-4">
+      <%= f.label :notes, "Notes", class: "block text-sm font-medium text-gray-700 mb-1" %>
+      <%= f.text_area :notes, rows: 2, placeholder: "Optional notes...",
+            class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+    </div>
+  </div>
+
+  <%# Authentication %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6" x-data="{ authMethod: '<%= device.auth_method || 'password' %>' }">
+    <h2 class="font-semibold text-gray-800 mb-4">SSH Authentication</h2>
+
+    <div class="mb-4">
+      <%= f.label :auth_method, "Method", class: "block text-sm font-medium text-gray-700 mb-1" %>
+      <%= f.select :auth_method,
+            [["Username / Password", "password"], ["SSH Key", "key"]],
+            { selected: device.auth_method },
+            "x-model" => "authMethod",
+            class: "text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <%= f.label :username, "Username", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.text_field :username, autocomplete: "off",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+
+      <div x-show="authMethod === 'password'">
+        <%= f.label :password, "Password", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.password_field :password, autocomplete: "new-password",
+              placeholder: device.persisted? ? "(leave blank to keep current)" : "",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+
+      <div x-show="authMethod === 'password'">
+        <%= f.label :enable_secret, "Enable Secret", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.password_field :enable_secret, autocomplete: "new-password",
+              placeholder: device.persisted? ? "(leave blank to keep current)" : "Optional",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+      </div>
+
+      <div x-show="authMethod === 'key'" x-cloak>
+        <%= f.label :ssh_key_path, "SSH Private Key Path", class: "block text-sm font-medium text-gray-700 mb-1" %>
+        <%= f.text_field :ssh_key_path, placeholder: "/home/deploy/.ssh/id_rsa",
+              class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+        <p class="text-xs text-gray-400 mt-1">Path on the Rails server filesystem</p>
+      </div>
+    </div>
+  </div>
+
+  <%# Actions %>
+  <div class="flex gap-3">
+    <%= f.submit device.persisted? ? "Save Changes" : "Add Device",
+          class: "bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-6 py-2.5 rounded-lg transition cursor-pointer" %>
+    <%= link_to "Cancel", device.persisted? ? device : devices_path,
+          class: "border border-gray-300 hover:bg-gray-50 text-sm font-medium px-6 py-2.5 rounded-lg transition" %>
+  </div>
+<% end %>

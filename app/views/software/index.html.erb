@@ -1,0 +1,394 @@
+<%# app/views/software/index.html.erb %>
+<% content_for :title, "Software Downloads" %>
+
+<div class="space-y-6" x-data="softwareHub()">
+
+  <%# Header %>
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Software Downloads</h1>
+      <p class="text-sm text-gray-500 mt-1">
+        Browse and download IOS-XE images directly from Cisco CCO
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-sm bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg">
+      <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+      </svg>
+      CCO API Connected
+    </div>
+  </div>
+
+  <%# ——— Browse Section ——— %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <h2 class="font-semibold text-gray-800 mb-4">Find &amp; Download IOS-XE Image</h2>
+
+    <%# Step 1: Platform picker %>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">
+          Step 1 — Select Platform
+        </label>
+        <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+          <% @platforms.each do |platform| %>
+            <button
+              @click="selectPlatform('<%= platform %>')"
+              :class="selectedPlatform === '<%= platform %>'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400 hover:text-blue-600'"
+              class="border rounded-lg px-3 py-2 text-xs font-mono font-semibold transition text-center">
+              <%= platform %>
+            </button>
+          <% end %>
+        </div>
+      </div>
+
+      <%# Step 2: Release list (loads via fetch) %>
+      <div x-show="selectedPlatform" x-cloak>
+        <label class="block text-sm font-medium text-gray-700 mb-2">
+          Step 2 — Select IOS-XE Release
+          <span class="font-normal text-gray-400 ml-1" x-text="'for ' + selectedPlatform"></span>
+        </label>
+
+        <div x-show="loadingReleases" class="text-sm text-gray-400 flex items-center gap-2 py-4">
+          <svg class="animate-spin w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          Querying Cisco CCO API...
+        </div>
+
+        <div x-show="!loadingReleases && releases.length > 0" x-cloak class="space-y-2">
+          <%# Gold/Suggested Releases %>
+          <div x-show="goldReleases.length > 0">
+            <div class="text-xs font-semibold text-yellow-700 uppercase tracking-wide mb-2">⭐ Suggested (Gold Star)</div>
+            <template x-for="rel in goldReleases" :key="rel.version">
+              <div class="flex items-center justify-between p-3 rounded-lg border-2 border-yellow-300 bg-yellow-50 hover:bg-yellow-100 transition cursor-pointer"
+                   @click="selectRelease(rel)">
+                <div>
+                  <span class="font-mono font-bold text-gray-800" x-text="rel.version"></span>
+                  <span class="ml-2 text-xs text-yellow-700">⭐ Suggested</span>
+                  <div class="text-xs text-gray-500 mt-0.5" x-text="rel.release_date ? 'Released: ' + rel.release_date : ''"></div>
+                </div>
+                <button class="text-xs bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-1.5 rounded-lg transition">
+                  Select
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <%# All other releases %>
+          <div x-show="otherReleases.length > 0">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 mt-3">All Releases</div>
+            <div class="max-h-48 overflow-y-auto border border-gray-100 rounded-lg divide-y divide-gray-50">
+              <template x-for="rel in otherReleases" :key="rel.version">
+                <div class="flex items-center justify-between px-3 py-2 hover:bg-gray-50 transition cursor-pointer"
+                     @click="selectRelease(rel)">
+                  <div>
+                    <span class="font-mono text-sm text-gray-700" x-text="rel.version"></span>
+                    <span class="text-xs text-gray-400 ml-2" x-text="rel.mnemonic"></span>
+                  </div>
+                  <button class="text-xs text-blue-600 hover:underline">Select</button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div x-show="!loadingReleases && releases.length === 0 && selectedPlatform" class="text-sm text-gray-400 py-4">
+          No releases found. Verify your CCO API credentials have software download entitlement.
+        </div>
+      </div>
+
+      <%# Step 3: Image file selection (loads via fetch) %>
+      <div x-show="selectedRelease" x-cloak>
+        <label class="block text-sm font-medium text-gray-700 mb-2">
+          Step 3 — Select Image File
+          <span class="font-normal text-gray-400 ml-1" x-text="'for version ' + (selectedRelease?.version || '')"></span>
+        </label>
+
+        <div x-show="loadingImages" class="text-sm text-gray-400 flex items-center gap-2 py-4">
+          <svg class="animate-spin w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          Loading image files...
+        </div>
+
+        <div x-show="!loadingImages" x-cloak class="space-y-2">
+          <template x-for="img in imageFiles" :key="img.file_id">
+            <div class="border rounded-lg p-4 hover:border-blue-300 transition"
+                 :class="img.downloaded ? 'border-green-300 bg-green-50' : 'border-gray-200'">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-sm font-semibold text-gray-800" x-text="img.file_name"></span>
+                    <span x-show="img.downloaded"
+                          class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
+                      ✓ Already Downloaded
+                    </span>
+                  </div>
+                  <div class="text-xs text-gray-500 mt-1" x-text="img.description"></div>
+                  <div class="flex items-center gap-4 mt-2 text-xs text-gray-400">
+                    <span x-text="img.file_size_mb + ' MB'"></span>
+                    <span class="font-mono" x-text="'MD5: ' + (img.md5_checksum || 'N/A')"></span>
+                  </div>
+                </div>
+                <div>
+                  <template x-if="!img.downloaded">
+                    <form method="POST" action="/software/download">
+                      <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
+                      <input type="hidden" name="file_id" :value="img.file_id">
+                      <input type="hidden" name="file_name" :value="img.file_name">
+                      <input type="hidden" name="file_size_bytes" :value="img.file_size_bytes">
+                      <input type="hidden" name="md5_checksum" :value="img.md5_checksum">
+                      <input type="hidden" name="sha512" :value="img.sha512">
+                      <input type="hidden" name="platform" :value="selectedPlatform">
+                      <input type="hidden" name="version" :value="selectedRelease?.version">
+                      <button type="submit"
+                              class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-4 py-2 rounded-lg transition whitespace-nowrap">
+                        ↓ Download
+                      </button>
+                    </form>
+                  </template>
+                  <template x-if="img.downloaded">
+                    <span class="text-xs text-green-600 font-medium">Available</span>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </template>
+          <div x-show="!loadingImages && imageFiles.length === 0 && selectedRelease" class="text-sm text-gray-400 py-4">
+            No .bin image files found for this release.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%# ——— Active Downloads ——— %>
+  <% active = @download_history.select(&:in_progress?) %>
+  <% if active.any? %>
+    <div class="bg-white rounded-xl border border-blue-200 shadow-sm p-6">
+      <h2 class="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+        <svg class="animate-spin w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        Active Downloads
+      </h2>
+      <div class="space-y-3">
+        <% active.each do |req| %>
+          <div id="download_request_<%= req.id %>" x-data="downloadProgress(<%= req.id %>)">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-mono font-medium"><%= req.file_name %></span>
+              <span class="text-xs text-gray-500" x-text="statusLabel"></span>
+            </div>
+            <div class="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+              <div class="bg-blue-500 h-2.5 rounded-full transition-all duration-500"
+                   :style="'width: ' + progressPct + '%'"></div>
+            </div>
+            <div class="flex justify-between text-xs text-gray-400 mt-1">
+              <span x-text="downloadedMb + ' MB / ' + fileSizeMb + ' MB'"></span>
+              <span x-text="progressPct + '%'"></span>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ——— Local Images (available for upgrades) ——— %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <h2 class="font-semibold text-gray-800 mb-4">
+      Downloaded Images
+      <span class="text-sm font-normal text-gray-400 ml-1">
+        (stored on server — available for upgrade jobs)
+      </span>
+    </h2>
+    <% if @local_images.any? %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-xs text-gray-500 border-b border-gray-100">
+            <tr class="text-left">
+              <th class="pb-2 font-medium">Filename</th>
+              <th class="pb-2 font-medium">Size</th>
+              <th class="pb-2 font-medium">Full Path</th>
+              <th class="pb-2 font-medium">Downloaded</th>
+              <th class="pb-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-50">
+            <% @local_images.each do |img| %>
+              <tr class="hover:bg-gray-50">
+                <td class="py-2.5 font-mono text-xs font-semibold text-gray-800"><%= img[:file_name] %></td>
+                <td class="py-2.5 text-xs text-gray-600"><%= img[:size_mb] %> MB</td>
+                <td class="py-2.5 font-mono text-xs text-gray-400 max-w-xs truncate" title="<%= img[:path] %>">
+                  <%= img[:path] %>
+                </td>
+                <td class="py-2.5 text-xs text-gray-400">
+                  <%= time_ago_in_words(img[:modified_at]) %> ago
+                </td>
+                <td class="py-2.5 flex gap-3 items-center">
+                  <%= link_to "Use in Upgrade →", new_upgrade_job_path(image_source: img[:path]),
+                        class: "text-xs text-blue-600 hover:underline whitespace-nowrap" %>
+                  <%= button_to "Delete", delete_local_software_path(file_name: img[:file_name]),
+                        method: :delete,
+                        data: { confirm: "Delete #{img[:file_name]} from server?" },
+                        class: "text-xs text-red-400 hover:text-red-600" %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% else %>
+      <div class="text-center py-8 text-gray-400">
+        <svg class="w-10 h-10 mx-auto mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        <p class="text-sm">No images downloaded yet.</p>
+        <p class="text-xs mt-1">Browse releases above and download your first image.</p>
+      </div>
+    <% end %>
+  </div>
+
+  <%# ——— Download History ——— %>
+  <% completed = @download_history.reject(&:in_progress?) %>
+  <% if completed.any? %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Download History</h2>
+      <table class="w-full text-xs">
+        <thead class="text-gray-500 border-b border-gray-100">
+          <tr class="text-left">
+            <th class="pb-2 font-medium">File</th>
+            <th class="pb-2 font-medium">Platform</th>
+            <th class="pb-2 font-medium">Version</th>
+            <th class="pb-2 font-medium">Status</th>
+            <th class="pb-2 font-medium">When</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-50">
+          <% completed.each do |req| %>
+            <tr class="hover:bg-gray-50">
+              <td class="py-2 font-mono"><%= req.file_name %></td>
+              <td class="py-2"><%= req.platform %></td>
+              <td class="py-2 font-mono"><%= req.version %></td>
+              <td class="py-2">
+                <span class="badge <%= req.complete? ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600' %>">
+                  <%= req.status_label %>
+                </span>
+                <% if req.error_message.present? %>
+                  <div class="text-red-500 mt-0.5 max-w-xs truncate" title="<%= req.error_message %>">
+                    <%= truncate(req.error_message, length: 60) %>
+                  </div>
+                <% end %>
+              </td>
+              <td class="py-2 text-gray-400"><%= time_ago_in_words(req.created_at) %> ago</td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</div>
+
+<% content_for :scripts do %>
+<script>
+function softwareHub() {
+  return {
+    selectedPlatform: null,
+    selectedRelease: null,
+    releases: [],
+    goldReleases: [],
+    otherReleases: [],
+    imageFiles: [],
+    loadingReleases: false,
+    loadingImages: false,
+
+    selectPlatform(platform) {
+      this.selectedPlatform = platform;
+      this.selectedRelease = null;
+      this.imageFiles = [];
+      this.loadReleases(platform);
+    },
+
+    async loadReleases(platform) {
+      this.loadingReleases = true;
+      this.releases = [];
+      try {
+        const url = `/software/browse?platform=${encodeURIComponent(platform)}`;
+        const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+        const data = await resp.json();
+        this.releases = data.all_releases || [];
+        this.goldReleases = data.gold_releases || [];
+        this.otherReleases = this.releases.filter(r =>
+          !this.goldReleases.some(g => g.version === r.version)
+        );
+      } catch(e) {
+        console.error('Failed to load releases:', e);
+      } finally {
+        this.loadingReleases = false;
+      }
+    },
+
+    selectRelease(rel) {
+      this.selectedRelease = rel;
+      this.loadImages(rel);
+    },
+
+    async loadImages(rel) {
+      this.loadingImages = true;
+      this.imageFiles = [];
+      try {
+        const params = new URLSearchParams({
+          platform: this.selectedPlatform,
+          software_type_id: rel.software_type_id,
+          version: rel.version
+        });
+        const resp = await fetch(`/software/images?${params}`, {
+          headers: { Accept: 'application/json' }
+        });
+        this.imageFiles = await resp.json();
+      } catch(e) {
+        console.error('Failed to load images:', e);
+      } finally {
+        this.loadingImages = false;
+      }
+    }
+  }
+}
+
+function downloadProgress(requestId) {
+  return {
+    progressPct: 0,
+    downloadedMb: 0,
+    fileSizeMb: 0,
+    statusLabel: 'Downloading...',
+    complete: false,
+
+    init() {
+      this.poll();
+    },
+
+    async poll() {
+      if (this.complete) return;
+      try {
+        const resp = await fetch(`/software/download_status/${requestId}`);
+        const data = await resp.json();
+        this.progressPct   = data.progress_pct || 0;
+        this.downloadedMb  = data.downloaded_mb || 0;
+        this.fileSizeMb    = data.file_size_mb || 0;
+        this.statusLabel   = data.status_label;
+        this.complete      = data.complete;
+        if (!this.complete) setTimeout(() => this.poll(), 3000);
+        else location.reload();
+      } catch(e) {
+        setTimeout(() => this.poll(), 5000);
+      }
+    }
+  }
+}
+</script>
+<% end %>

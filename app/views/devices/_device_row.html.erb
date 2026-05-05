@@ -1,0 +1,32 @@
+<%# app/views/devices/_device_row.html.erb %>
+<tr class="hover:bg-gray-50 transition" id="device_<%= device.id %>">
+  <td class="px-4 py-3">
+    <%= link_to device.name, device, class: "font-medium text-blue-600 hover:underline" %>
+    <div class="text-xs text-gray-400 font-mono"><%= device.hostname %>:<%= device.port %></div>
+  </td>
+  <td class="px-4 py-3 font-mono text-xs text-gray-700"><%= device.platform %></td>
+  <td class="px-4 py-3 text-xs text-gray-600"><%= device.site || "—" %></td>
+  <td class="px-4 py-3 font-mono text-xs <%= device.compliant? ? 'text-green-700' : 'text-red-600' %>">
+    <%= device.current_version || "—" %>
+  </td>
+  <td class="px-4 py-3 font-mono text-xs text-gray-600"><%= device.gold_version || "—" %></td>
+  <td class="px-4 py-3" id="device_status_<%= device.id %>">
+    <span class="badge status-<%= device.status %>">
+      <%= device.status&.humanize || "Unknown" %>
+    </span>
+  </td>
+  <td class="px-4 py-3 text-xs text-gray-400">
+    <%= device.last_polled_at ? time_ago_in_words(device.last_polled_at) + " ago" : "Never" %>
+  </td>
+  <td class="px-4 py-3">
+    <div class="flex items-center gap-1">
+      <%= button_to "Poll", poll_device_path(device), method: :post,
+            class: "text-xs text-blue-600 hover:text-blue-800 hover:bg-blue-50 px-2 py-1 rounded transition" %>
+      <%= link_to "Edit", edit_device_path(device),
+            class: "text-xs text-gray-600 hover:text-gray-800 hover:bg-gray-100 px-2 py-1 rounded transition" %>
+      <%= button_to "✕", device_path(device), method: :delete,
+            data: { confirm: "Remove #{device.name}?" },
+            class: "text-xs text-red-400 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded transition" %>
+    </div>
+  </td>
+</tr>

@@ -1,0 +1,214 @@
+<%# app/views/upgrade_jobs/new.html.erb %>
+<% content_for :title, "New Upgrade Job" %>
+
+<div class="max-w-4xl space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-gray-900">Create Upgrade Job</h1>
+    <p class="text-sm text-gray-500 mt-1">Configure and launch a bulk IOS-XE upgrade</p>
+  </div>
+
+  <%= form_with model: @job, class: "space-y-6" do |f| %>
+    <% if @job.errors.any? %>
+      <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+        <% @job.errors.full_messages.each do |m| %><div>• <%= m %></div><% end %>
+      </div>
+    <% end %>
+
+    <%# Job Details %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Job Details</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="md:col-span-2">
+          <%= f.label :name, "Job Name", class: "block text-sm font-medium text-gray-700 mb-1" %>
+          <%= f.text_field :name, placeholder: "Q4 2024 Gold Star Upgrade — Catalyst 9300",
+                class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+        </div>
+        <div>
+          <%= f.label :target_version, "Target Version", class: "block text-sm font-medium text-gray-700 mb-1" %>
+          <%= f.text_field :target_version, placeholder: "17.09.05",
+                class: "w-full text-sm font-mono border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+          <p class="text-xs text-gray-400 mt-1">Must match exactly what IOS-XE reports in 'show version'</p>
+        </div>
+        <div>
+          <%= f.label :upgrade_method, "Upgrade Method", class: "block text-sm font-medium text-gray-700 mb-1" %>
+          <%= f.select :upgrade_method,
+                [["Install Mode (recommended, IOS-XE 16.x+)", "install"],
+                 ["Bundle Mode (legacy)", "bundle"]],
+                {},
+                class: "w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+        </div>
+        <div class="md:col-span-2" x-data="imageSourcePicker()">
+          <%= f.label :image_source, "Image Source", class: "block text-sm font-medium text-gray-700 mb-1" %>
+
+          <%# Tab switcher %>
+          <div class="flex gap-1 mb-2 border border-gray-200 rounded-lg p-1 w-fit">
+            <button type="button" @click="mode = 'local'"
+                    :class="mode === 'local' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-800'"
+                    class="text-xs px-3 py-1.5 rounded-md transition">
+              ↓ Downloaded Images
+            </button>
+            <button type="button" @click="mode = 'manual'"
+                    :class="mode === 'manual' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-800'"
+                    class="text-xs px-3 py-1.5 rounded-md transition">
+              Manual Path
+            </button>
+          </div>
+
+          <%# Downloaded images from CCO %>
+          <div x-show="mode === 'local'" x-cloak>
+            <% local_images = CiscoCcoDownloadService.new.local_images rescue [] %>
+            <% if local_images.any? %>
+              <div class="space-y-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2">
+                <% local_images.each do |img| %>
+                  <label class="flex items-center gap-3 p-2.5 rounded-lg border cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition"
+                         :class="selectedImage === '<%= img[:path] %>' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'">
+                    <input type="radio" name="upgrade_job[image_source]"
+                           value="<%= img[:path] %>"
+                           @change="selectedImage = '<%= img[:path] %>'"
+                           <%= params.dig(:image_source) == img[:path] ? 'checked' : '' %>
+                           class="text-blue-600">
+                    <div class="flex-1">
+                      <div class="text-sm font-mono font-semibold text-gray-800"><%= img[:file_name] %></div>
+                      <div class="text-xs text-gray-400"><%= img[:size_mb] %> MB &bull; Downloaded <%= time_ago_in_words(img[:modified_at]) %> ago</div>
+                    </div>
+                  </label>
+                <% end %>
+              </div>
+              <p class="text-xs text-gray-400 mt-1.5">
+                Need a different image?
+                <%= link_to "Download from CCO →", software_index_path, class: "text-blue-600 hover:underline" %>
+              </p>
+            <% else %>
+              <div class="border-2 border-dashed border-gray-200 rounded-lg p-6 text-center">
+                <svg class="w-8 h-8 mx-auto text-gray-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                <p class="text-sm text-gray-500 mb-2">No images downloaded yet</p>
+                <%= link_to "Browse & Download from Cisco CCO →", software_index_path,
+                      class: "text-sm text-blue-600 hover:underline font-medium" %>
+              </div>
+              <%# Hidden field still needed for form submission %>
+              <%= f.hidden_field :image_source, value: "" %>
+            <% end %>
+          </div>
+
+          <%# Manual path entry %>
+          <div x-show="mode === 'manual'" x-cloak>
+            <%= f.text_field :image_source, placeholder: "/path/to/cat9k_iosxe.17.09.05.SPA.bin",
+                  class: "w-full text-sm font-mono border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" %>
+            <p class="text-xs text-gray-400 mt-1">
+              Absolute path to a .bin image on the Rails server filesystem.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <%# Options %>
+      <div class="mt-4 flex flex-wrap gap-4">
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
+          <%= f.check_box :verify_after, class: "rounded border-gray-300" %>
+          <span>Verify version after upgrade</span>
+        </label>
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
+          <%= f.check_box :reload_device, class: "rounded border-gray-300" %>
+          <span>Auto-reload device after install</span>
+        </label>
+      </div>
+    </div>
+
+    <%# Device Selection %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6"
+         x-data="{
+           selected: new Set(),
+           toggle(id) { this.selected.has(id) ? this.selected.delete(id) : this.selected.add(id); },
+           selectAll() { document.querySelectorAll('.device-cb').forEach(cb => { cb.checked = true; this.selected.add(+cb.value); }); },
+           clearAll() { document.querySelectorAll('.device-cb').forEach(cb => { cb.checked = false; }); this.selected = new Set(); },
+           selectOutdated() { document.querySelectorAll('.device-cb').forEach(cb => { const outdated = cb.dataset.status === 'outdated'; cb.checked = outdated; outdated ? this.selected.add(+cb.value) : this.selected.delete(+cb.value); }); }
+         }">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-800">
+          Select Devices
+          <span class="text-sm font-normal text-gray-400 ml-1"
+                x-text="selected.size > 0 ? `(${selected.size} selected)` : ''"></span>
+        </h2>
+        <div class="flex gap-2 text-xs">
+          <button type="button" @click="selectOutdated()"
+                  class="text-yellow-600 hover:text-yellow-700 hover:underline">
+            Select Outdated
+          </button>
+          <button type="button" @click="selectAll()"
+                  class="text-blue-600 hover:text-blue-700 hover:underline">Select All</button>
+          <button type="button" @click="clearAll()"
+                  class="text-gray-500 hover:text-gray-700 hover:underline">Clear</button>
+        </div>
+      </div>
+
+      <div class="overflow-y-auto max-h-80 border border-gray-100 rounded-lg">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50 sticky top-0">
+            <tr class="text-xs text-gray-500 text-left">
+              <th class="px-3 py-2 w-8"></th>
+              <th class="px-3 py-2">Device</th>
+              <th class="px-3 py-2">Platform</th>
+              <th class="px-3 py-2">Site</th>
+              <th class="px-3 py-2">Current</th>
+              <th class="px-3 py-2">Gold</th>
+              <th class="px-3 py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-50">
+            <% @devices.each do |device| %>
+              <tr class="hover:bg-blue-50 transition cursor-pointer"
+                  @click="toggle(<%= device.id %>)">
+                <td class="px-3 py-2">
+                  <input type="checkbox" name="device_ids[]" value="<%= device.id %>"
+                         class="device-cb rounded border-gray-300"
+                         data-status="<%= device.status %>"
+                         @click.stop
+                         @change="toggle(<%= device.id %>)">
+                </td>
+                <td class="px-3 py-2 font-medium"><%= device.name %><br>
+                  <span class="text-xs text-gray-400 font-normal font-mono"><%= device.hostname %></span>
+                </td>
+                <td class="px-3 py-2 font-mono text-xs"><%= device.platform %></td>
+                <td class="px-3 py-2 text-xs text-gray-500"><%= device.site || "—" %></td>
+                <td class="px-3 py-2 font-mono text-xs <%= device.compliant? ? 'text-green-600' : 'text-red-500' %>">
+                  <%= device.current_version || "?" %>
+                </td>
+                <td class="px-3 py-2 font-mono text-xs text-gray-600"><%= device.gold_version || "?" %></td>
+                <td class="px-3 py-2">
+                  <span class="badge status-<%= device.status %>"><%= device.status %></span>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-gray-400 mt-2">Click a row or checkbox to select. Pre-selecting outdated devices is recommended.</p>
+    </div>
+
+    <%# Submit %>
+    <div class="flex gap-3">
+      <%= f.submit "Save Job (Start Later)",
+            class: "bg-gray-700 hover:bg-gray-800 text-white text-sm font-medium px-6 py-2.5 rounded-lg transition cursor-pointer" %>
+      <button type="submit" name="start_now" value="1"
+              class="bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium px-6 py-2.5 rounded-lg transition">
+        Save &amp; Start Now
+      </button>
+      <%= link_to "Cancel", upgrade_jobs_path,
+            class: "border border-gray-300 hover:bg-gray-50 text-sm font-medium px-6 py-2.5 rounded-lg transition" %>
+    </div>
+  <% end %>
+</div>
+
+<% content_for :scripts do %>
+<script>
+function imageSourcePicker() {
+  return {
+    mode: 'local',
+    selectedImage: '<%= @job.image_source.to_s %>'
+  }
+}
+</script>
+<% end %>

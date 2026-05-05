@@ -1,0 +1,95 @@
+<%# app/views/gold_images/index.html.erb %>
+<% content_for :title, "Gold Images" %>
+
+<div class="space-y-6">
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Cisco Gold Star Images</h1>
+      <p class="text-sm text-gray-500 mt-1">Cisco-recommended (Suggested) IOS-XE versions per platform</p>
+    </div>
+    <div class="flex gap-2">
+      <%= button_to "↻ Sync from Cisco API", sync_gold_images_path, method: :post,
+            class: "text-sm bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition",
+            title: "Requires CISCO_API_CLIENT_ID and CISCO_API_CLIENT_SECRET env vars" %>
+      <%= button_to "Seed Defaults", seed_gold_images_path, method: :post,
+            class: "text-sm border border-gray-300 hover:bg-gray-50 px-4 py-2 rounded-lg transition" %>
+    </div>
+  </div>
+
+  <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-sm text-yellow-800">
+    <strong>⭐ What is a Gold Star release?</strong>
+    Cisco designates certain IOS-XE versions as "Suggested" — these have passed extended validation and are recommended for production deployment.
+    Data here is sourced from <a href="https://software.cisco.com/download/specialrelease" target="_blank" class="underline">software.cisco.com</a>.
+    To auto-sync via the Cisco API, set <code class="bg-yellow-100 px-1 rounded">CISCO_API_CLIENT_ID</code> and
+    <code class="bg-yellow-100 px-1 rounded">CISCO_API_CLIENT_SECRET</code> environment variables
+    (register free at <a href="https://apiconsole.cisco.com" target="_blank" class="underline">apiconsole.cisco.com</a>).
+  </div>
+
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500">
+        <tr class="text-left">
+          <th class="px-4 py-3 font-semibold">Platform</th>
+          <th class="px-4 py-3 font-semibold">Family</th>
+          <th class="px-4 py-3 font-semibold">Train</th>
+          <th class="px-4 py-3 font-semibold">Gold Version</th>
+          <th class="px-4 py-3 font-semibold">Image File</th>
+          <th class="px-4 py-3 font-semibold">Source</th>
+          <th class="px-4 py-3 font-semibold">Updated</th>
+          <th class="px-4 py-3 font-semibold">Devices</th>
+          <th class="px-4 py-3"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        <% @gold_images.each do |gi| %>
+          <%
+            device_count     = Device.where(platform: gi.platform).count
+            compliant_count  = Device.where(platform: gi.platform, status: "ok").count
+          %>
+          <tr class="hover:bg-gray-50">
+            <td class="px-4 py-3 font-mono font-semibold text-gray-800"><%= gi.platform %></td>
+            <td class="px-4 py-3 text-xs text-gray-500"><%= gi.platform_family || "—" %></td>
+            <td class="px-4 py-3 font-mono text-xs"><%= gi.train || "—" %></td>
+            <td class="px-4 py-3">
+              <span class="font-mono text-sm font-bold text-green-700">⭐ <%= gi.version %></span>
+              <% if gi.release_date %>
+                <div class="text-xs text-gray-400"><%= gi.release_date.strftime("%b %d, %Y") %></div>
+              <% end %>
+            </td>
+            <td class="px-4 py-3 font-mono text-xs text-gray-500 max-w-xs truncate" title="<%= gi.image_filename %>">
+              <%= gi.image_filename&.truncate(40) || "—" %>
+            </td>
+            <td class="px-4 py-3">
+              <span class="badge <%= gi.source == 'cisco_api' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600' %>">
+                <%= gi.source&.humanize || "manual" %>
+              </span>
+            </td>
+            <td class="px-4 py-3 text-xs text-gray-400">
+              <%= gi.last_updated_at ? time_ago_in_words(gi.last_updated_at) + " ago" : "—" %>
+            </td>
+            <td class="px-4 py-3 text-xs">
+              <% if device_count > 0 %>
+                <span class="text-green-600"><%= compliant_count %>/<%= device_count %> ok</span>
+              <% else %>
+                <span class="text-gray-400">0 devices</span>
+              <% end %>
+            </td>
+            <td class="px-4 py-3">
+              <%= link_to "Edit", edit_gold_image_path(gi),
+                    class: "text-xs text-blue-600 hover:underline" %>
+            </td>
+          </tr>
+        <% end %>
+        <% if @gold_images.empty? %>
+          <tr>
+            <td colspan="9" class="px-4 py-12 text-center text-gray-400">
+              No gold images configured yet.
+              <%= button_to "Seed defaults", seed_gold_images_path, method: :post,
+                    class: "text-blue-600 hover:underline bg-transparent border-0 cursor-pointer" %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>

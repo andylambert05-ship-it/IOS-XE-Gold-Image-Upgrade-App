@@ -1,0 +1,232 @@
+<%# app/views/dashboard/index.html.erb %>
+<% content_for :title, "Dashboard" %>
+
+<div class="space-y-6">
+
+  <%# ——— Header ——— %>
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Network Dashboard</h1>
+      <p class="text-sm text-gray-500 mt-0.5">IOS-XE Version Compliance & Upgrade Status</p>
+    </div>
+    <div class="flex gap-2">
+      <%= button_to "↻ Poll All Devices", poll_all_devices_path, method: :post,
+            class: "bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg transition" %>
+      <%= link_to "+ New Upgrade Job", new_upgrade_job_path,
+            class: "bg-orange-500 hover:bg-orange-600 text-white text-sm px-4 py-2 rounded-lg transition" %>
+    </div>
+  </div>
+
+  <%# ——— Summary Cards ——— %>
+  <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+    <%= stat_card "Total Devices", @stats[:total], "text-blue-600", devices_path %>
+    <%= stat_card "Compliant",     @stats[:compliant], "text-green-600",
+                  devices_path(status: "ok") %>
+    <%= stat_card "Outdated",      @stats[:outdated], "text-yellow-600",
+                  devices_path(status: "outdated") %>
+    <%= stat_card "Unreachable",   @stats[:unreachable], "text-red-600",
+                  devices_path(status: "unreachable") %>
+    <%= stat_card "Unknown",       @stats[:unknown], "text-gray-500",
+                  devices_path(status: "unknown") %>
+  </div>
+
+  <%# ——— Compliance Meter ——— %>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold text-gray-800">Overall Compliance</h2>
+      <span class="text-2xl font-bold <%= @compliance_pct >= 90 ? 'text-green-600' : @compliance_pct >= 70 ? 'text-yellow-600' : 'text-red-600' %>">
+        <%= @compliance_pct %>%
+      </span>
+    </div>
+    <div class="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
+      <div class="h-4 rounded-full transition-all duration-500 <%= @compliance_pct >= 90 ? 'bg-green-500' : @compliance_pct >= 70 ? 'bg-yellow-400' : 'bg-red-500' %>"
+           style="width: <%= @compliance_pct %>%"></div>
+    </div>
+    <p class="text-xs text-gray-500 mt-2">
+      <%= @stats[:compliant] %> of <%= @stats[:total] %> devices running their Cisco Gold Star recommended version
+    </p>
+  </div>
+
+  <%# ——— Charts Row ——— %>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+    <%# Compliance Donut %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+      <h2 class="font-semibold text-gray-800 mb-4">Compliance Status</h2>
+      <div class="relative h-48">
+        <canvas id="complianceChart"></canvas>
+      </div>
+    </div>
+
+    <%# By Platform %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+      <h2 class="font-semibold text-gray-800 mb-4">Devices by Platform</h2>
+      <div class="space-y-2">
+        <% @by_platform.first(8).each do |platform, count| %>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-mono text-gray-600 w-20 truncate"><%= platform || "—" %></span>
+            <div class="flex-1 bg-gray-100 rounded-full h-2">
+              <div class="bg-blue-500 h-2 rounded-full"
+                   style="width: <%= [@stats[:total] > 0 ? (count.to_f / @stats[:total] * 100).round : 0, 100].min %>%"></div>
+            </div>
+            <span class="text-xs text-gray-500 w-6 text-right"><%= count %></span>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <%# By Site %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+      <h2 class="font-semibold text-gray-800 mb-4">Devices by Site</h2>
+      <div class="space-y-2">
+        <% @by_site.first(8).each do |site, count| %>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-gray-600 flex-1 truncate"><%= site || "Unassigned" %></span>
+            <span class="badge status-<%= site_status_class(site) %>"><%= count %></span>
+          </div>
+        <% end %>
+        <% if @by_site.empty? %>
+          <p class="text-xs text-gray-400">No site data yet</p>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <%# ——— Outdated Devices ——— %>
+  <% if @outdated_devices.any? %>
+    <div class="bg-white rounded-xl border border-yellow-200 shadow-sm p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-800 flex items-center gap-2">
+          <span class="w-2 h-2 bg-yellow-400 rounded-full"></span>
+          Outdated Devices
+          <span class="text-xs text-gray-400 font-normal">(showing first 10)</span>
+        </h2>
+        <%= link_to "View all →", devices_path(status: "outdated"),
+              class: "text-xs text-blue-600 hover:underline" %>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-gray-500 border-b border-gray-100">
+              <th class="pb-2 font-medium">Device</th>
+              <th class="pb-2 font-medium">Platform</th>
+              <th class="pb-2 font-medium">Site</th>
+              <th class="pb-2 font-medium">Current</th>
+              <th class="pb-2 font-medium">Gold</th>
+              <th class="pb-2 font-medium">Last Polled</th>
+              <th class="pb-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-50">
+            <% @outdated_devices.each do |device| %>
+              <tr class="hover:bg-yellow-50 transition">
+                <td class="py-2 font-medium">
+                  <%= link_to device.name, device, class: "text-blue-600 hover:underline" %>
+                  <div class="text-xs text-gray-400 font-normal"><%= device.hostname %></div>
+                </td>
+                <td class="py-2 font-mono text-xs"><%= device.platform %></td>
+                <td class="py-2 text-xs text-gray-600"><%= device.site || "—" %></td>
+                <td class="py-2 font-mono text-xs text-red-600"><%= device.current_version || "—" %></td>
+                <td class="py-2 font-mono text-xs text-green-700"><%= device.gold_version || "—" %></td>
+                <td class="py-2 text-xs text-gray-400">
+                  <%= device.last_polled_at ? time_ago_in_words(device.last_polled_at) + " ago" : "Never" %>
+                </td>
+                <td class="py-2">
+                  <%= button_to "Poll", poll_device_path(device), method: :post,
+                        class: "text-xs text-blue-600 hover:underline bg-transparent border-0 cursor-pointer" %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ——— Bottom Row: Recent Jobs + Audit ——— %>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+    <%# Recent Upgrade Jobs %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-800">Recent Upgrade Jobs</h2>
+        <%= link_to "All jobs →", upgrade_jobs_path, class: "text-xs text-blue-600 hover:underline" %>
+      </div>
+      <% if @recent_jobs.any? %>
+        <div class="space-y-2">
+          <% @recent_jobs.each do |job| %>
+            <div class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50">
+              <%= job_status_dot(job.status) %>
+              <div class="flex-1 min-w-0">
+                <%= link_to job.name, job, class: "text-sm font-medium text-blue-600 hover:underline truncate block" %>
+                <span class="text-xs text-gray-400">→ <%= job.target_version %> &bull; <%= job.total_devices %> devices</span>
+              </div>
+              <span class="text-xs text-gray-400"><%= time_ago_in_words(job.created_at) %> ago</span>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="text-sm text-gray-400 text-center py-4">No upgrade jobs yet</p>
+      <% end %>
+    </div>
+
+    <%# Audit Log Preview %>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-800">Recent Activity</h2>
+        <%= link_to "Full log →", audit_logs_path, class: "text-xs text-blue-600 hover:underline" %>
+      </div>
+      <div class="space-y-1 text-xs">
+        <% @recent_logs.each do |log| %>
+          <div class="flex items-start gap-2 py-1 border-b border-gray-50">
+            <span class="text-gray-400 shrink-0"><%= log.created_at.strftime("%m/%d %H:%M") %></span>
+            <span class="<%= log.result == 'failure' ? 'text-red-600' : 'text-gray-700' %> flex-1">
+              <%= log.action.humanize %>
+              <% if log.device %>
+                — <%= link_to log.device.name, log.device, class: "text-blue-600 hover:underline" %>
+              <% end %>
+              <% if log.detail.present? %>
+                <span class="text-gray-400">(<%= truncate(log.detail, length: 50) %>)</span>
+              <% end %>
+            </span>
+          </div>
+        <% end %>
+        <% if @recent_logs.empty? %>
+          <p class="text-gray-400 text-center py-4">No activity yet</p>
+        <% end %>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<% content_for :scripts do %>
+<script>
+// Compliance donut chart
+new Chart(document.getElementById('complianceChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Compliant', 'Outdated', 'Unreachable', 'Unknown'],
+    datasets: [{
+      data: [
+        <%= @stats[:compliant] %>,
+        <%= @stats[:outdated] %>,
+        <%= @stats[:unreachable] %>,
+        <%= @stats[:unknown] %>
+      ],
+      backgroundColor: ['#22c55e', '#eab308', '#ef4444', '#9ca3af'],
+      borderWidth: 2,
+      borderColor: '#fff'
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12 } }
+    },
+    cutout: '65%'
+  }
+});
+</script>
+<% end %>
